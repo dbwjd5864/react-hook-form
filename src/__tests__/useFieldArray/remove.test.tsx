@@ -1302,4 +1302,83 @@ describe('remove', () => {
     expect(screen.getByTestId('fields-count')).toHaveTextContent('1');
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
   });
+
+  it('should not mark other fields as dirty when removing from nested field array', async () => {
+    let dirtyInputs = {};
+    const Component = () => {
+      const {
+        register,
+        control,
+        reset,
+        formState: { dirtyFields },
+      } = useForm<{
+        field1: string;
+        field2: string;
+        nested: {
+          list: { value: string }[];
+        };
+      }>({
+        defaultValues: {
+          field1: 'test1',
+          field2: 'test2',
+          nested: {
+            list: [{ value: 'item1' }, { value: 'item2' }],
+          },
+        },
+      });
+
+      React.useEffect(() => {
+        // simulate prepopulation
+        reset({
+          field1: 'test1',
+          field2: 'test2',
+          nested: {
+            list: [{ value: 'item1' }, { value: 'item2' }],
+          },
+        });
+      }, [reset]);
+
+      const { fields, remove } = useFieldArray({
+        control,
+        name: 'nested.list',
+      });
+
+      dirtyInputs = dirtyFields;
+
+      return (
+        <form>
+          <input {...register('field1')} />
+          <input {...register('field2')} />
+          {fields.map((field, i) => (
+            <input
+              key={field.id}
+              {...register(`nested.list.${i}.value` as const)}
+            />
+          ))}
+          <button type="button" onClick={() => remove(0)}>
+            remove
+          </button>
+        </form>
+      );
+    };
+
+    render(<Component />);
+
+    // Wait for reset to complete
+    await waitFor(() => {
+      expect(dirtyInputs).toEqual({});
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'remove' }));
+
+    await waitFor(() => {
+      // After removing first item, defaultValues had 2 items but current has 1
+      // So it shows: current item (item2) + removed item (item1)
+      expect(dirtyInputs).toEqual({
+        nested: {
+          list: [{ value: true }, { value: true }],
+        },
+      });
+    });
+  });
 });

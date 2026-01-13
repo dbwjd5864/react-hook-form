@@ -86,6 +86,82 @@ describe('append', () => {
     });
   });
 
+  it('should not mark other fields as dirty when appending to nested field array', async () => {
+    let dirtyInputs = {};
+    const Component = () => {
+      const {
+        register,
+        control,
+        reset,
+        formState: { dirtyFields },
+      } = useForm<{
+        field1: string;
+        field2: string;
+        nested: {
+          list: { value: string }[];
+        };
+      }>({
+        defaultValues: {
+          field1: 'test1',
+          field2: 'test2',
+          nested: {
+            list: [{ value: 'item1' }],
+          },
+        },
+      });
+
+      React.useEffect(() => {
+        // simulate prepopulation
+        reset({
+          field1: 'test1',
+          field2: 'test2',
+          nested: {
+            list: [{ value: 'item1' }],
+          },
+        });
+      }, [reset]);
+
+      const { fields, append } = useFieldArray({
+        control,
+        name: 'nested.list',
+      });
+
+      dirtyInputs = dirtyFields;
+
+      return (
+        <form>
+          <input {...register('field1')} />
+          <input {...register('field2')} />
+          {fields.map((field, i) => (
+            <input
+              key={field.id}
+              {...register(`nested.list.${i}.value` as const)}
+            />
+          ))}
+          <button type="button" onClick={() => append({ value: 'item2' })}>
+            append
+          </button>
+        </form>
+      );
+    };
+
+    render(<Component />);
+
+    await waitFor(() => {
+      expect(dirtyInputs).toEqual({});
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'append' }));
+
+    await waitFor(() => {
+      expect(dirtyInputs).toEqual({
+        nested: {
+          list: [{ value: false }, { value: true }],
+        },
+      });
+    });
+  });
+
   it('should append data into the fields', () => {
     let currentFields: unknown[] = [];
     const Component = () => {

@@ -275,7 +275,26 @@ export function createFormControl<
       }
 
       if (_proxyFormState.dirtyFields || _proxySubscribeFormState.dirtyFields) {
-        _formState.dirtyFields = getDirtyFields(_defaultValues, _formValues);
+        const previousDirtyFields = { ..._formState.dirtyFields };
+
+        const newDirtyFields = getDirtyFields(_defaultValues, _formValues);
+
+        const rootFieldName = name.split('.')[0];
+
+        _formState.dirtyFields = (
+          Object.keys(newDirtyFields) as Array<keyof typeof newDirtyFields>
+        ).reduce(
+          (acc, key) => {
+            if (
+              key === rootFieldName ||
+              previousDirtyFields.hasOwnProperty(key)
+            ) {
+              acc[key] = newDirtyFields[key];
+            }
+            return acc;
+          },
+          {} as typeof newDirtyFields,
+        );
       }
 
       _subjects.state.next({
@@ -718,9 +737,14 @@ export function createFormControl<
           _proxySubscribeFormState.dirtyFields) &&
         options.shouldDirty
       ) {
+        const temp = getDirtyFields(
+          { field: get(_defaultValues, name) },
+          { field: get(_formValues, name) },
+        );
+        set(_formState.dirtyFields, name, temp.field);
         _subjects.state.next({
           name,
-          dirtyFields: getDirtyFields(_defaultValues, _formValues),
+          dirtyFields: _formState.dirtyFields,
           isDirty: _getDirty(name, cloneValue),
         });
       }
